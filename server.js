@@ -36,25 +36,95 @@ const MIME_TYPES = {
 const server = http.createServer((req, res) => {
   console.log(`[${new Date().toLocaleTimeString()}] ${req.method} ${req.url}`);
 
-  // Handle Gemini API Proxy
+  // Handle AI Chat API Proxy (UnoRouter & Gemini)
   if (req.url === '/api/chat' && req.method === 'POST') {
     let body = '';
     req.on('data', chunk => { body += chunk; });
     req.on('end', () => {
       try {
         const payload = JSON.parse(body);
-        const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || payload.apiKey;
-        
-        if (!apiKey) {
+        const userKey = payload.apiKey && typeof payload.apiKey === 'string' ? payload.apiKey.trim() : '';
+        const unoKey = process.env.UNOROUTER_API_KEY || (userKey.startsWith('sk-') ? userKey : '');
+        const geminiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || (!userKey.startsWith('sk-') ? userKey : '');
+
+        if (!unoKey && !geminiKey) {
           res.writeHead(400, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: 'API key not configured' }));
           return;
         }
-        
+
         const https = require('https');
-        // Primary and fallback Gemini models
+
+        if (unoKey) {
+          const unoModels = [
+            'gemini-2.5-flash:free',
+            'gemini-2.5-flash-lite:free',
+            'gpt-4o-mini:free',
+            'llama-3.1-8b:free'
+          ];
+          const messages = [];
+          if (payload.systemInstruction) {
+            messages.push({ role: 'system', content: payload.systemInstruction });
+          }
+          for (const msg of (payload.contents || [])) {
+            const text = (msg.parts || []).map(p => p.text || '').join('\n').trim();
+            if (!text) continue;
+            messages.push({
+              role: msg.role === 'model' ? 'assistant' : 'user',
+              content: text
+            });
+          }
+
+          function tryUnoModel(idx) {
+            if (idx >= unoModels.length) {
+              res.writeHead(500, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ error: 'All UnoRouter models failed or key is invalid' }));
+              return;
+            }
+            const model = unoModels[idx];
+            const reqBody = JSON.stringify({ model, messages });
+            const apiReq = https.request('https://api.unorouter.com/v1/chat/completions', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${unoKey}`,
+                'Content-Length': Buffer.byteLength(reqBody)
+              }
+            }, apiRes => {
+              const chunks = [];
+              apiRes.on('data', c => { chunks.push(c); });
+              apiRes.on('end', () => {
+                const apiData = Buffer.concat(chunks).toString('utf-8');
+                console.log(`[UnoRouter Proxy] Model: ${model}, Status: ${apiRes.statusCode}`);
+                if (apiRes.statusCode === 200) {
+                  try {
+                    const parsed = JSON.parse(apiData);
+                    const text = parsed.choices?.[0]?.message?.content;
+                    if (text) {
+                      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+                      res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] }));
+                      return;
+                    }
+                  } catch (e) {}
+                }
+                if (idx < unoModels.length - 1) {
+                  tryUnoModel(idx + 1);
+                } else {
+                  res.writeHead(apiRes.statusCode || 500, { 'Content-Type': 'application/json; charset=utf-8' });
+                  res.end(apiData);
+                }
+              });
+            });
+            apiReq.on('error', () => tryUnoModel(idx + 1));
+            apiReq.write(reqBody);
+            apiReq.end();
+          }
+
+          tryUnoModel(0);
+          return;
+        }
+
         const modelsToTry = ['gemini-1.5-flash', 'gemini-2.0-flash', 'gemini-1.5-pro'];
-        
         function tryModel(modelIndex) {
           if (modelIndex >= modelsToTry.length) {
             res.writeHead(500, { 'Content-Type': 'application/json' });
@@ -63,7 +133,7 @@ const server = http.createServer((req, res) => {
           }
 
           const model = modelsToTry[modelIndex];
-          const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+          const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiKey}`;
           
           const geminiPayload = { contents: payload.contents };
           if (payload.systemInstruction) {
@@ -85,7 +155,6 @@ const server = http.createServer((req, res) => {
                 res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
                 res.end(apiData);
               } else if ((apiRes.statusCode === 404 || apiRes.statusCode === 400) && modelIndex < modelsToTry.length - 1) {
-                console.log(`[Proxy Response] Trying next fallback model...`);
                 tryModel(modelIndex + 1);
               } else {
                 res.writeHead(apiRes.statusCode, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -94,7 +163,7 @@ const server = http.createServer((req, res) => {
             });
           });
 
-          apiReq.on('error', e => {
+          apiReq.on('error', () => {
             if (modelIndex < modelsToTry.length - 1) {
               tryModel(modelIndex + 1);
             } else {
