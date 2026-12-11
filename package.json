@@ -1,0 +1,19 @@
+{
+  "name": "khetify-web",
+  "version": "1.0.0",
+  "description": "Khetify - Smart Farming Assistant Web App",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "keywords": [
+    "farming",
+    "agriculture",
+    "khetify",
+    "ai",
+    "crop-disease-scanner"
+  ],
+  "author": "Antigravity Team",
+  "license": "MIT"
+}

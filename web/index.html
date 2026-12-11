@@ -1,0 +1,1206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#2E7D32">
+  <meta name="description" content="Khetify — Smart Farming Assistant for Indian Farmers. AI Crop Disease Scanner, Live Mandi Prices, Weather Advisories & Kisan Chat.">
+  <title>Khetify — Smart Farming Assistant</title>
+  
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  
+  <!-- App Stylesheet -->
+  <link rel="stylesheet" href="styles.css">
+  
+  <!-- Leaflet.js Maps Integration -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+</head>
+<body>
+
+  <!-- First-Launch Language Selection Modal -->
+  <div id="lang-selection-modal" class="lang-modal-overlay" style="display:none;">
+    <div class="lang-modal-card">
+      <div style="font-size: 48px; margin-bottom: 8px;">🌾</div>
+      <h2 style="font-size: 22px; font-weight: 800; color: var(--primary-600);">Welcome to Khetify</h2>
+      <p style="font-size: 13px; color: var(--text-secondary-light); margin-top: 4px;">Select Your Language / अपनी भाषा चुनें</p>
+      
+      <div class="lang-options-grid">
+        <button class="lang-card-btn" onclick="selectInitialLanguage('en')">
+          <span class="lang-flag">🇮🇳</span>
+          <span class="lang-name-en">English</span>
+          <span class="lang-name-native">English</span>
+        </button>
+        <button class="lang-card-btn" onclick="selectInitialLanguage('hi')">
+          <span class="lang-flag">🇮🇳</span>
+          <span class="lang-name-en">Hindi</span>
+          <span class="lang-name-native">हिन्दी</span>
+        </button>
+      </div>
+      
+      <p style="font-size: 11px; color: var(--text-secondary-light);">You can change language anytime in Settings</p>
+    </div>
+  </div>
+
+  <!-- Change Location Modal -->
+  <div id="location-modal" class="modal-overlay" style="display:none;">
+    <div class="modal-card" style="max-height:90vh; overflow-y:auto; width:95%; max-width:440px;">
+      <div class="modal-header">
+        <h3 data-i18n="changeLocationTitle">Change Farm Location</h3>
+        <button class="modal-close-btn" onclick="closeLocationModal()"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      
+      <!-- Live Geocoding Search -->
+      <div class="form-group">
+        <label data-i18n="cityVillageLabel">Search Farm Location</label>
+        <div class="search-wrapper" style="position:relative;">
+          <i class="fa-solid fa-location-dot"></i>
+          <input type="text" id="loc-input" class="form-input" placeholder="e.g. Village or City name" oninput="onLocationSearchInput(event)">
+          <button id="search-clear" class="search-clear-btn" onclick="clearLocationSearch()"><i class="fa-solid fa-circle-xmark"></i></button>
+          <div id="search-loading" class="search-spinner"></div>
+          <!-- Live suggestions dropdown -->
+          <div id="loc-suggestions-dropdown" class="suggestions-dropdown"></div>
+        </div>
+      </div>
+
+      <!-- Use GPS Action -->
+      <button type="button" id="gps-loc-btn" class="gps-btn" onclick="useCurrentLocation()">
+        <i class="fa-solid fa-location-crosshairs"></i>
+        <span data-i18n="useGps">Use My Current Location</span>
+      </button>
+
+      <!-- Embedded Map -->
+      <div id="location-map"></div>
+      
+      <!-- Structured Info Hidden/Saved values -->
+      <div style="font-size: 10px; color: var(--text-secondary-light); margin-bottom: 12px; display:flex; flex-direction:column; gap:4px; padding: 8px 12px; background: var(--surface-variant-light); border-radius: var(--radius-sm); border:1px solid var(--border-light);">
+        <div style="display:flex; justify-content:space-between;">
+          <span style="font-weight:700;">Coordinates:</span>
+          <span id="selected-coords-display">Lat: -, Lon: -</span>
+        </div>
+        <div style="display:flex; justify-content:space-between; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+          <span style="font-weight:700;">Resolved Address:</span>
+          <span id="selected-address-display" style="text-overflow:ellipsis; overflow:hidden;">-</span>
+        </div>
+      </div>
+
+      <div class="modal-actions" style="margin-top:16px;">
+        <button class="btn-secondary" onclick="closeLocationModal()" data-i18n="cancel">Cancel</button>
+        <button class="btn-primary" onclick="saveLocation()" data-i18n="save">Save Location</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Crop Modal -->
+  <div id="add-crop-modal" class="modal-overlay" style="display:none;">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 data-i18n="addCropTitle">Add New Crop</h3>
+        <button class="modal-close-btn" onclick="closeAddCropModal()"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      
+      <div class="form-group">
+        <label data-i18n="cropNameLabel">Crop Name & Variety</label>
+        <input type="text" id="crop-name-input" class="form-input" placeholder="e.g. Paddy (Basmati 1509)">
+      </div>
+
+      <div class="form-group">
+        <label data-i18n="cropIconLabel">Select Icon / Emoji</label>
+        <div class="preset-chips-row">
+          <button type="button" class="preset-chip" onclick="selectCropEmoji('🌾')" data-i18n="cropChipWheat" aria-label="Select Wheat or Paddy" aria-pressed="false">🌾 Wheat/Paddy</button>
+          <button type="button" class="preset-chip" onclick="selectCropEmoji('🌻')" data-i18n="cropChipMustard" aria-label="Select Mustard" aria-pressed="false">🌻 Mustard</button>
+          <button type="button" class="preset-chip" onclick="selectCropEmoji('🍅')" data-i18n="cropChipTomato" aria-label="Select Tomato" aria-pressed="false">🍅 Tomato</button>
+          <button type="button" class="preset-chip" onclick="selectCropEmoji('🌽')" data-i18n="cropChipMaize" aria-label="Select Maize" aria-pressed="false">🌽 Maize</button>
+          <button type="button" class="preset-chip" onclick="selectCropEmoji('🥔')" data-i18n="cropChipPotato" aria-label="Select Potato" aria-pressed="false">🥔 Potato</button>
+          <button type="button" class="preset-chip" onclick="selectCropEmoji('🪴')" data-i18n="cropChipCotton" aria-label="Select Cotton" aria-pressed="false">🪴 Cotton</button>
+        </div>
+        <input type="hidden" id="crop-emoji-input" value="🌾">
+      </div>
+
+      <div class="form-group">
+        <label data-i18n="growthStageLabel">Growth Stage & Days</label>
+        <input type="text" id="crop-stage-input" class="form-input" placeholder="e.g. Tillering • Day 20">
+      </div>
+
+      <div class="form-group">
+        <label data-i18n="wateringStatusLabel">Watering Condition</label>
+        <select id="crop-water-input" class="form-input">
+          <option value="moist" data-i18n="wateringMoist">Watering: Moist (Good)</option>
+          <option value="dry" data-i18n="wateringDry">Watering: Needs Irrigation ⚠️</option>
+        </select>
+      </div>
+
+      <div class="modal-actions">
+        <button class="btn-secondary" onclick="closeAddCropModal()" data-i18n="cancel">Cancel</button>
+        <button class="btn-primary" onclick="saveNewCrop()" data-i18n="save">Save Crop</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit Crop Modal -->
+  <div id="edit-crop-modal" class="modal-overlay" style="display:none;">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 data-i18n="editCropTitle">Edit Crop Details</h3>
+        <button class="modal-close-btn" onclick="closeEditCropModal()"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      
+      <input type="hidden" id="edit-crop-id-input">
+      
+      <div class="form-group">
+        <label data-i18n="cropNameLabel">Crop Name</label>
+        <input type="text" id="edit-crop-name-input" class="form-input" placeholder="e.g. Wheat">
+      </div>
+
+      <div class="form-group">
+        <label data-i18n="varietyLabel">Variety</label>
+        <input type="text" id="edit-crop-variety-input" class="form-input" placeholder="e.g. Basmati 1509">
+      </div>
+
+      <div class="form-group">
+        <label data-i18n="cropIconLabel">Select Icon / Emoji</label>
+        <div class="preset-chips-row">
+          <button type="button" class="preset-chip edit-preset" onclick="selectEditCropEmoji('🌾')" data-i18n="cropChipWheat" aria-label="Select Wheat or Paddy" aria-pressed="false">🌾 Wheat/Paddy</button>
+          <button type="button" class="preset-chip edit-preset" onclick="selectEditCropEmoji('🌻')" data-i18n="cropChipMustard" aria-label="Select Mustard" aria-pressed="false">🌻 Mustard</button>
+          <button type="button" class="preset-chip edit-preset" onclick="selectEditCropEmoji('🍅')" data-i18n="cropChipTomato" aria-label="Select Tomato" aria-pressed="false">🍅 Tomato</button>
+          <button type="button" class="preset-chip edit-preset" onclick="selectEditCropEmoji('🌽')" data-i18n="cropChipMaize" aria-label="Select Maize" aria-pressed="false">🌽 Maize</button>
+          <button type="button" class="preset-chip edit-preset" onclick="selectEditCropEmoji('🥔')" data-i18n="cropChipPotato" aria-label="Select Potato" aria-pressed="false">🥔 Potato</button>
+          <button type="button" class="preset-chip edit-preset" onclick="selectEditCropEmoji('🪴')" data-i18n="cropChipCotton" aria-label="Select Cotton" aria-pressed="false">🪴 Cotton</button>
+        </div>
+        <input type="hidden" id="edit-crop-emoji-input" value="🌾">
+      </div>
+
+      <div style="display:flex; gap:10px;">
+        <div class="form-group" style="flex:1;">
+          <label data-i18n="growthStageLabel">Growth Stage</label>
+          <input type="text" id="edit-crop-stage-input" class="form-input" placeholder="e.g. Tillering">
+        </div>
+        <div class="form-group" style="flex:1;">
+          <label data-i18n="daysSownLabel">Days After Sowing</label>
+          <input type="number" id="edit-crop-days-input" class="form-input" min="0" placeholder="e.g. 35">
+        </div>
+      </div>
+
+      <div style="display:flex; gap:10px;">
+        <div class="form-group" style="flex:1;">
+          <label data-i18n="wateringStatusLabel">Watering Condition</label>
+          <select id="edit-crop-water-input" class="form-input">
+            <option value="moist" data-i18n="waterMoist">Moist (Good)</option>
+            <option value="dry" data-i18n="waterDry">Needs Irrigation ⚠️</option>
+          </select>
+        </div>
+        <div class="form-group" style="flex:1;">
+          <label data-i18n="healthStatusLabel">Health Status</label>
+          <select id="edit-crop-health-input" class="form-input">
+            <option value="healthy" data-i18n="healthHealthy">Healthy</option>
+            <option value="alert" data-i18n="healthAlert">Alert ⚠️</option>
+            <option value="infected" data-i18n="healthInfected">Infected 🚨</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label data-i18n="fieldLocationLabel">Field / Location</label>
+        <input type="text" id="edit-crop-location-input" class="form-input" placeholder="e.g. Field #2">
+      </div>
+
+      <div class="form-group">
+        <label data-i18n="notesLabel">Notes / Observations</label>
+        <textarea id="edit-crop-notes-input" class="form-input" style="height:60px; resize:none;" placeholder="e.g. Drip irrigation set to 2 hours."></textarea>
+      </div>
+
+      <div class="modal-actions">
+        <button class="btn-secondary" onclick="closeEditCropModal()" data-i18n="cancel">Cancel</button>
+        <button class="btn-primary" onclick="saveEditedCrop()" data-i18n="saveChanges">Save Changes</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Crop Details Modal -->
+  <div id="crop-details-modal" class="modal-overlay" style="display:none;">
+    <div class="modal-card detailed-profile-card">
+      <div class="modal-header">
+        <h3 data-i18n="cropDetailsTitle">Crop Detailed Profile</h3>
+        <button class="modal-close-btn" onclick="closeCropDetailsModal()"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      
+      <div class="details-emoji-banner">
+        <span id="detail-crop-emoji" class="detail-banner-emoji">🌾</span>
+        <div class="detail-banner-text">
+          <h2 id="detail-crop-title">Wheat</h2>
+          <p id="detail-crop-subtitle">PBW 550</p>
+        </div>
+      </div>
+      
+      <div class="details-grid">
+        <div class="details-group">
+          <label data-i18n="growthStageLabel">Growth Stage</label>
+          <span id="detail-crop-stage" class="details-val">Tillering</span>
+        </div>
+        <div class="details-group">
+          <label data-i18n="daysSownLabel">Days Sown</label>
+          <span id="detail-crop-days" class="details-val">35 Days</span>
+        </div>
+        <div class="details-group">
+          <label data-i18n="wateringStatusLabel">Watering Condition</label>
+          <span id="detail-crop-water" class="details-val">Moist (Good)</span>
+        </div>
+        <div class="details-group">
+          <label data-i18n="healthStatusLabel">Health Status</label>
+          <span id="detail-crop-health" class="details-val">Healthy</span>
+        </div>
+        <div class="details-group">
+          <label data-i18n="soilMoisture">Soil Moisture</label>
+          <span id="detail-crop-moisture" class="details-val">62% (Good)</span>
+        </div>
+        <div class="details-group">
+          <label data-i18n="fieldLocationLabel">Field / Location</label>
+          <span id="detail-crop-location" class="details-val">Field #2</span>
+        </div>
+      </div>
+
+      <div class="detail-section-card">
+        <h4 data-i18n="irrigationHistoryHeader"><i class="fa-solid fa-faucet-drip"></i> Irrigation History</h4>
+        <ul id="detail-crop-irrigation-log" class="detail-log-list">
+          <!-- Populated dynamically -->
+        </ul>
+      </div>
+
+      <div class="detail-section-card">
+        <h4 data-i18n="fertilizerScheduleHeader"><i class="fa-solid fa-flask"></i> Fertilizer Schedule</h4>
+        <ul id="detail-crop-fertilizer-log" class="detail-log-list">
+          <!-- Populated dynamically -->
+        </ul>
+      </div>
+
+      <div class="detail-section-card alert-section" id="detail-disease-alerts-section">
+        <h4 data-i18n="diseaseAlertsHeader"><i class="fa-solid fa-triangle-exclamation"></i> Disease & Pest Alerts</h4>
+        <div id="detail-crop-alerts" class="alert-content">No active disease alerts detected. Keep regular leaf scanning active.</div>
+      </div>
+
+      <div class="detail-section-card">
+        <h4 data-i18n="notesLabel"><i class="fa-solid fa-note-sticky"></i> Notes & Observations</h4>
+        <p id="detail-crop-notes" class="notes-text">No notes added. Click edit to add observations.</p>
+      </div>
+
+      <div class="modal-footer-meta">
+        <span data-i18n="lastUpdatedLabel">Last Updated</span>: <span id="detail-crop-updated">2026-07-22</span>
+      </div>
+      
+      <div class="modal-actions" style="margin-top: 14px;">
+        <button class="btn-secondary" onclick="closeCropDetailsModal()" data-i18n="close">Close Profile</button>
+        <button class="btn-primary" id="detail-edit-shortcut-btn"><i class="fa-solid fa-pen"></i> <span data-i18n="editCropBtn">Edit Crop</span></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Schedule Modal -->
+  <div id="add-schedule-modal" class="modal-overlay" style="display:none;">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 data-i18n="addScheduleTitle">Add Farming Schedule</h3>
+        <button class="modal-close-btn" onclick="closeAddScheduleModal()"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      
+      <div class="form-group">
+        <label data-i18n="scheduleTitleLabel">Schedule Event Title</label>
+        <input type="text" id="schedule-title-input" class="form-input" placeholder="e.g. Second Fertilizer Spray">
+      </div>
+
+      <div style="display:flex; gap:10px;">
+        <div class="form-group" style="flex:1;">
+          <label data-i18n="scheduleDateLabel">Day (Date)</label>
+          <input type="text" id="schedule-day-input" class="form-input" placeholder="e.g. 28">
+        </div>
+        <div class="form-group" style="flex:1;">
+          <label data-i18n="scheduleMonthLabel">Month</label>
+          <input type="text" id="schedule-month-input" class="form-input" placeholder="e.g. JUL / जुला">
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label data-i18n="scheduleDescLabel">Instructions / Note</label>
+        <input type="text" id="schedule-desc-input" class="form-input" placeholder="e.g. Apply 30 kg/acre Urea post-irrigation">
+      </div>
+
+      <div class="form-group">
+        <label data-i18n="priorityLabel">Priority Level</label>
+        <select id="schedule-priority-input" class="form-input">
+          <option value="normal" data-i18n="priorityNormal">Normal Priority</option>
+          <option value="urgent" data-i18n="priorityUrgent">Urgent Priority ⚠️</option>
+        </select>
+      </div>
+
+        <div class="form-group">
+          <label data-i18n="reminderLabel">Reminder</label>
+          <select id="schedule-reminder-input" class="form-input">
+            <option value="1440" data-i18n="reminder1day">1 day before (default)</option>
+            <option value="60" data-i18n="reminder1hour">1 hour before</option>
+            <option value="30" data-i18n="reminder30min">30 minutes before</option>
+            <option value="15" data-i18n="reminder15min">15 minutes before</option>
+            <option value="0" data-i18n="reminderAtTime">At time</option>
+            <option value="2880" data-i18n="reminder2days">2 days before</option>
+            <option value="10080" data-i18n="reminder1week">1 week before</option>
+          </select>
+        </div>
+
+      <div class="modal-actions">
+        <button class="btn-secondary" onclick="closeAddScheduleModal()" data-i18n="cancel">Cancel</button>
+        <button class="btn-primary" onclick="saveNewSchedule()" data-i18n="save">Save Schedule</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Delete Schedule Confirmation Modal -->
+  <div id="delete-schedule-modal" class="modal-overlay" style="display:none;">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 data-i18n="deleteScheduleTitle">Delete Schedule?</h3>
+        <button class="modal-close-btn" onclick="closeDeleteScheduleModal()"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="modal-body" style="padding:16px;">
+        <p data-i18n="deleteSchedulePrompt">Are you sure you want to permanently delete:</p>
+        <p id="delete-schedule-name" style="font-weight:600; margin:8px 0;"></p>
+      </div>
+      <div class="modal-actions">
+        <button class="btn-secondary" onclick="closeDeleteScheduleModal()" data-i18n="cancel">Cancel</button>
+        <button class="btn-primary" onclick="confirmDeleteScheduleAction()" data-i18n="delete">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Task Modal -->
+  <div id="add-task-modal" class="modal-overlay" style="display:none;">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 data-i18n="addTaskTitle">Add New Task</h3>
+        <button class="modal-close-btn" onclick="closeAddTaskModal()"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+
+      <div class="form-group">
+        <label data-i18n="taskTitleLabel">Task Title</label>
+        <input type="text" id="task-title-input" class="form-input" placeholder="e.g. Spray organic pesticide on Wheat field #2">
+      </div>
+
+      <div class="form-group">
+        <label data-i18n="taskDescLabel">Short Description / Notes</label>
+        <textarea id="task-desc-input" class="form-input" style="height:60px; resize:none;" placeholder="e.g. Apply 30 kg/acre Urea post-irrigation"></textarea>
+      </div>
+
+      <div style="display:flex; gap:10px;">
+        <div class="form-group" style="flex:1;">
+          <label data-i18n="taskTimeLabel">Task Time</label>
+          <input type="text" id="task-time-input" class="form-input" placeholder="e.g. 08:00 AM">
+        </div>
+        <div class="form-group" style="flex:1;">
+          <label data-i18n="taskDueDateLabel">Due / Target Date</label>
+          <input type="date" id="task-date-input" class="form-input">
+        </div>
+      </div>
+
+      <div style="display:flex; gap:10px;">
+        <div class="form-group" style="flex:1;">
+          <label data-i18n="taskStatusLabel">Status</label>
+          <select id="task-status-input" class="form-input" onchange="toggleModalProgressSlider()">
+            <option value="planned" data-i18n="statusPlanned">Planned (Upcoming)</option>
+            <option value="pending" data-i18n="statusPending">Pending</option>
+            <option value="in_progress" data-i18n="statusInProgress">In Progress</option>
+            <option value="completed" data-i18n="statusCompleted">Completed (Done)</option>
+          </select>
+        </div>
+        <div class="form-group" style="flex:1;">
+          <label data-i18n="taskPriorityLabel">Priority Level</label>
+          <select id="task-priority-input" class="form-input">
+            <option value="low" data-i18n="priorityLow">Low</option>
+            <option value="medium" data-i18n="priorityMedium">Medium</option>
+            <option value="high" data-i18n="priorityHigh">High</option>
+            <option value="critical" data-i18n="priorityCritical">Critical ⚠️</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label data-i18n="taskCategoryLabel">Category</label>
+        <select id="task-category-input" class="form-input">
+          <option value="general" data-i18n="categoryGeneral">General</option>
+          <option value="pesticide" data-i18n="categoryPesticide">Pesticide Spray</option>
+          <option value="fertilizer" data-i18n="categoryFertilizer">Fertilizer Application</option>
+          <option value="water" data-i18n="categoryWater">Irrigation / Watering</option>
+          <option value="inspect" data-i18n="categoryInspect">Crop Inspection</option>
+        </select>
+      </div>
+
+      <div class="form-group" id="modal-progress-group" style="display:none;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <label data-i18n="taskProgressLabel">Current Progress</label>
+          <span id="modal-progress-val" style="font-size:12px; font-weight:700; color:var(--primary-500);">0%</span>
+        </div>
+        <input type="range" id="task-progress-input" class="form-input" min="0" max="100" value="0" style="padding:4px;" oninput="document.getElementById('modal-progress-val').innerText = this.value + '%'">
+      </div>
+
+      <div class="modal-actions">
+        <button class="btn-secondary" onclick="closeAddTaskModal()" data-i18n="cancel">Cancel</button>
+        <button class="btn-primary" onclick="saveNewTask()" data-i18n="save">Save Task</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Delete Task Confirmation Modal -->
+  <div id="delete-task-modal" class="modal-overlay" style="display:none;">
+    <div class="modal-card" style="max-width:380px;">
+      <div class="modal-header">
+        <h3 data-i18n="deleteTaskTitle" style="color:var(--accent-red); font-weight:800;">Delete Task?</h3>
+        <button class="modal-close-btn" onclick="closeDeleteTaskModal()"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div style="padding:10px 0 20px 0; font-size:13px; line-height:1.6; color:var(--text-primary-light);">
+        <span data-i18n="deleteTaskConfirm">Are you sure you want to permanently delete</span>
+        <strong id="delete-task-title-placeholder" style="color:var(--accent-red);"></strong>?
+      </div>
+      <div class="modal-actions" style="margin-top:0;">
+        <button class="btn-secondary" onclick="closeDeleteTaskModal()" data-i18n="cancel">Cancel</button>
+        <button class="btn-primary" id="confirm-delete-task-btn" style="background:var(--accent-red); border-color:var(--accent-red);" data-i18n="delete">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Gemini API Key Config Modal -->
+  <div id="api-key-modal" class="modal-overlay" style="display:none; z-index:1000;">
+    <div class="modal-card" style="max-width:380px;">
+      <div class="modal-header">
+        <h3 style="font-weight:800; color:var(--primary-600); display:flex; align-items:center; gap:8px;"><i class="fa-solid fa-key"></i> <span data-i18n="apiKeyTitle">API Key Configuration</span></h3>
+        <button class="modal-close-btn" onclick="closeApiKeyModal()"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div style="padding:10px 0; font-size:13px; line-height:1.6; color:var(--text-primary-light);">
+        <p data-i18n="apiKeyIntro">Enter your Google AI Studio (Gemini) API Key to enable live dynamic AI farming assistance.</p>
+        <div class="form-group" style="margin-top:12px;">
+          <input type="password" id="gemini-api-key-input" class="form-input" placeholder="AIzaSy..." style="font-family:monospace;">
+        </div>
+      </div>
+      <div class="modal-actions" style="margin-top:10px;">
+        <button class="btn-secondary" onclick="closeApiKeyModal()" data-i18n="cancel">Cancel</button>
+        <button class="btn-primary" onclick="saveApiKey()" data-i18n="save">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Chat History Modal -->
+  <div id="history-modal" class="modal-overlay" style="display:none; z-index:1000;">
+    <div class="modal-card" style="max-width:380px;">
+      <div class="modal-header">
+        <h3 style="font-weight:800; color:var(--primary-600); display:flex; align-items:center; gap:8px;"><i class="fa-solid fa-clock-rotate-left"></i> <span data-i18n="chatHistoryTitle">Conversations</span></h3>
+        <button class="modal-close-btn" onclick="closeHistoryModal()"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="modal-actions" style="margin-top:5px; margin-bottom:10px;">
+        <button class="btn-primary" onclick="startNewConversation()" style="font-size:12px; padding:8px 12px; width:100%;"><i class="fa-solid fa-plus"></i> <span data-i18n="newChatBtn">New Conversation</span></button>
+      </div>
+      <div id="conversations-list-container" style="max-height:300px; overflow-y:auto; display:flex; flex-direction:column; gap:8px; padding-right:4px;">
+        <!-- Dynamically loaded conversations list -->
+      </div>
+    </div>
+  </div>
+
+  <!-- Animated Splash Screen -->
+  <div id="splash-screen">
+    <div class="splash-icon">🌾</div>
+    <div class="splash-title" data-i18n="title">Khetify</div>
+    <div class="splash-subtitle" data-i18n="tagline">Smart Farming, Smarter Growth</div>
+    <div class="splash-loader"></div>
+  </div>
+
+  <!-- Main App Viewport Shell -->
+  <div id="app-viewport" class="app-viewport">
+    
+    <!-- Top Header Bar -->
+    <header class="app-header">
+      <div class="brand-section">
+        <div class="brand-logo">🌾</div>
+        <div class="brand-info">
+          <h2 data-i18n="title">Khetify</h2>
+          <p style="cursor:pointer;" onclick="openLocationModal()"><i class="fa-solid fa-location-dot"></i> <span id="header-location" data-i18n="location">Karnal, Haryana</span> <i class="fa-solid fa-pen" style="font-size:10px; margin-left:4px; opacity:0.7;"></i></p>
+        </div>
+      </div>
+      
+      <div class="header-controls">
+        <select id="lang-select" class="lang-select">
+          <option value="en">English</option>
+          <option value="hi">हिन्दी</option>
+        </select>
+
+        <button id="theme-toggle" class="icon-btn" title="Toggle Light/Dark Theme">
+          <i class="fa-solid fa-moon"></i>
+        </button>
+
+        <button id="view-toggle" class="icon-btn" title="Toggle Frame Mode (Phone / Fullscreen)">
+          <i class="fa-solid fa-expand"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- Scrollable Main Content Pages -->
+    <main id="main-content" class="main-content">
+
+      <!-- ================= 1. HOME DASHBOARD TAB ================= -->
+      <section id="tab-home" class="tab-page active">
+        <!-- Weather Summary Card (Clickable to open Weather tab) -->
+        <div class="weather-banner clickable" onclick="switchTab('weather')" title="Click to view Weather & Advisory">
+          <div class="weather-main">
+            <p><i class="fa-solid fa-cloud-sun"></i> <span id="banner-location" data-i18n="locationToday">Karnal • Today</span></p>
+            <h3 id="home-banner-temp">28°C</h3>
+            <p id="home-banner-sub" data-i18n="weatherSub">Partly Cloudy • Humidity 58%</p>
+            <div class="weather-advisory">
+              <i class="fa-solid fa-circle-check"></i> <span id="home-banner-advisory" data-i18n="sprayIdeal">Ideal for spraying (Low Wind)</span>
+            </div>
+          </div>
+          <div id="home-banner-icon" class="weather-icon-large">🌤️</div>
+        </div>
+
+        <!-- Quick Actions Grid -->
+        <div class="section-header">
+          <h3 data-i18n="quickActions">Quick Actions</h3>
+        </div>
+        <div class="quick-actions-grid">
+          <div class="action-card" data-action-tab="scan">
+            <div class="action-icon" style="background:#E8F5E9; color:#2E7D32;">
+              <i class="fa-solid fa-camera"></i>
+            </div>
+            <label data-i18n="scanCrop">Scan Leaf</label>
+          </div>
+
+          <div class="action-card" data-action-tab="chat">
+            <div class="action-icon" style="background:#FFF3E0; color:#FF9800;">
+              <i class="fa-solid fa-robot"></i>
+            </div>
+            <label data-i18n="askAI">Kisan AI</label>
+          </div>
+
+          <div class="action-card" data-action-tab="mandi">
+            <div class="action-icon" style="background:#E0F7FA; color:#0288D1;">
+              <i class="fa-solid fa-chart-line"></i>
+            </div>
+            <label data-i18n="mandiRates">Mandi Rates</label>
+          </div>
+
+          <div class="action-card" data-action-tab="calendar">
+            <div class="action-icon" style="background:#F3E5F5; color:#8E24AA;">
+              <i class="fa-solid fa-calendar-days"></i>
+            </div>
+            <label data-i18n="calendar">Schedule</label>
+          </div>
+        </div>
+
+        <!-- Mandi Ticker (Clickable to open Mandi tab) -->
+        <div class="mandi-ticker clickable" data-action-tab="mandi" title="Click to view full Mandi Prices">
+          <span class="mandi-badge" data-i18n="apmcMandi">APMC Mandi</span>
+          <div id="mandi-ticker-items" class="ticker-items">
+            <!-- Dynamically populated -->
+          </div>
+          <i class="fa-solid fa-chevron-right" style="font-size:12px; color:var(--text-secondary-light); margin-left:auto;"></i>
+        </div>
+
+        <!-- My Active Crops -->
+        <div class="section-header" style="align-items: center;">
+          <div style="display:flex; align-items:center; gap:8px;">
+            <h3 data-i18n="myCrops">My Active Crops</h3>
+            <select id="crop-status-filter" onchange="renderCrops()" style="background:transparent; border:none; color:var(--primary-500); font-weight:700; font-size:12px; outline:none; cursor:pointer;">
+              <option value="active" selected data-i18n="filterActive">Active</option>
+              <option value="archived" data-i18n="filterArchived">Archived</option>
+            </select>
+          </div>
+          <a href="#" onclick="openAddCropModal()" data-i18n="addCrop">+ Add Crop</a>
+        </div>
+        <div class="crops-scroll" id="crops-scroll-container">
+          <!-- Dynamically rendered in app.js based on language -->
+        </div>
+
+        <!-- Daily Tasks -->
+        <div class="section-header">
+          <h3 data-i18n="dailyTasks">Daily Farming Tasks</h3>
+          <a href="#" onclick="openAddTaskModal()" data-i18n="newTask">+ New Task</a>
+        </div>
+        
+        <!-- Home Screen Segmented Tasks Tabs -->
+        <div class="home-tasks-tabs" id="home-tasks-tabs">
+          <button class="home-tab-btn active" id="home-tab-btn-upcoming" onclick="switchHomeTasksTab('upcoming')">
+            <span data-i18n="upcomingWorkTitle">Upcoming</span> <span class="home-tab-count" id="home-count-upcoming-badge">0</span>
+          </button>
+          <button class="home-tab-btn" id="home-tab-btn-pending" onclick="switchHomeTasksTab('pending')">
+            <span data-i18n="pendingWorkTitle">Pending</span> <span class="home-tab-count" id="home-count-pending-badge">0</span>
+          </button>
+          <button class="home-tab-btn" id="home-tab-btn-done" onclick="switchHomeTasksTab('done')">
+            <span data-i18n="workDoneTitle">Done</span> <span class="home-tab-count" id="home-count-done-badge">0</span>
+          </button>
+        </div>
+
+        <div id="tasks-container" class="task-list" style="display:none;">
+          <!-- Kept for fallback reference -->
+        </div>
+        <div id="home-tasks-container" class="task-list">
+          <!-- Dynamically populated -->
+        </div>
+
+        <div class="home-view-all-wrapper">
+          <button class="btn-view-all" onclick="switchTab('progress')">
+            <span data-i18n="viewAllTasksBtn">View All Tasks</span> <i class="fa-solid fa-arrow-right"></i>
+          </button>
+        </div>
+
+      </section>
+
+      <!-- ================= 2. AI CROP SCANNER TAB ================= -->
+      <section id="tab-scan" class="tab-page">
+        <div class="section-header">
+          <h3 data-i18n="scannerTitle">AI Crop Health Scanner</h3>
+        </div>
+
+        <div class="scan-container">
+          <div id="scanner-box" class="scanner-box" onclick="document.getElementById('leaf-upload-input').click()">
+            <img id="scanner-preview-img" src="" style="display:none;" alt="Leaf Image">
+            <div class="scan-beam"></div>
+            <div id="scanner-box-content" class="scanner-box-content">
+              <i class="fa-solid fa-cloud-arrow-up"></i>
+              <h4 style="font-size:15px; font-weight:700;" data-i18n="uploadLeafHeader">Upload Leaf Photo</h4>
+              <p style="font-size:12px; color:var(--text-secondary-light);" data-i18n="dropText">Tap to capture leaf photo or upload image</p>
+            </div>
+            <input type="file" id="leaf-upload-input" accept="image/*" style="display:none;" onchange="handleFileUpload(event)">
+          </div>
+
+          <!-- Photo Action Buttons (Upload New & Delete Photo) -->
+          <div id="scanner-action-buttons" class="scanner-actions-row" style="display:none;">
+            <button class="btn-scan-action btn-upload-new" onclick="document.getElementById('leaf-upload-input').click()">
+              <i class="fa-solid fa-camera"></i> <span data-i18n="uploadNewPhoto">Upload New Photo</span>
+            </button>
+            <button class="btn-scan-action btn-delete-photo" onclick="deleteUploadedPhoto()">
+              <i class="fa-solid fa-trash-can"></i> <span data-i18n="deletePhoto">Delete Photo</span>
+            </button>
+          </div>
+
+          <!-- Scan History Section (Switch easily between previous photos) -->
+          <div id="scan-history-section" style="display:none; margin-top:12px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+              <div style="font-size:12px; font-weight:700; color:var(--text-primary-light);" data-i18n="scanHistoryTitle">Recent Photo History (Tap to Switch)</div>
+              <a href="#" onclick="clearScanHistory()" style="font-size:11px; color:var(--accent-red); font-weight:600;" data-i18n="clearHistory">Clear History</a>
+            </div>
+            <div id="scan-history-scroll" class="scan-history-scroll">
+              <!-- Dynamically populated scan thumbnails -->
+            </div>
+          </div>
+
+          <div>
+            <div class="sample-leaves-title" data-i18n="sampleLeaves">Or test with sample leaf:</div>
+            <div class="sample-chips">
+              <div class="sample-chip" data-disease="rust" data-i18n="sampleRust">🌾 Wheat — Yellow Rust</div>
+              <div class="sample-chip" data-disease="blight" data-i18n="sampleBlight">🍅 Tomato — Early Blight</div>
+              <div class="sample-chip" data-disease="healthy" data-i18n="sampleHealthy">🍃 Healthy Leaf</div>
+            </div>
+          </div>
+
+          <!-- Diagnostic Result Card -->
+          <div id="diagnosis-result-card" class="diagnosis-result-card">
+            <div class="diag-header">
+              <div id="diag-title-box" class="diag-title">
+                <div id="diag-crop-name" style="font-size:12px; color:var(--text-secondary-light); font-weight:600;">Wheat Crop</div>
+                <h4 id="diag-disease-name">Yellow Rust (Puccinia striiformis)</h4>
+              </div>
+              <span id="diag-confidence" class="confidence-badge">98% AI Match</span>
+            </div>
+
+            <div style="font-size:12px; margin-bottom:10px;">
+              <strong data-i18n="severityLabel">Severity Level:</strong> <span id="diag-severity" style="color:var(--accent-red); font-weight:700;">High Warning ⚠️</span>
+            </div>
+
+            <div class="treatment-box">
+              <h5><i class="fa-solid fa-circle-info"></i> <span data-i18n="causeHeader">Cause & Condition</span></h5>
+              <p id="diag-cause">Spores spread via cool winds and morning dew.</p>
+            </div>
+
+            <div class="treatment-box" style="background:var(--primary-50);">
+              <h5 style="color:var(--primary-700);"><i class="fa-solid fa-leaf"></i> <span data-i18n="organicHeader">Organic Treatment</span></h5>
+              <p id="diag-organic" style="color:var(--primary-700);">Spray Neem oil (5ml/L) + garlic extract every 7 days.</p>
+            </div>
+
+            <div class="treatment-box" style="background:var(--accent-gold-light);">
+              <h5 style="color:#B78103;"><i class="fa-solid fa-flask"></i> <span data-i18n="chemicalHeader">Chemical Control</span></h5>
+              <p id="diag-chemical" style="color:#7A5500;">Propiconazole 25% EC @ 1ml per liter clean water.</p>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- ================= 3. AI KISAN CHAT TAB ================= -->
+      <section id="tab-chat" class="tab-page">
+        <div class="section-header" style="display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--border-light); background: var(--surface-light); border-top-left-radius: var(--radius-md); border-top-right-radius: var(--radius-md);">
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <div style="width: 36px; height: 36px; border-radius: 50%; background: var(--primary-100); display: flex; align-items: center; justify-content: center; color: var(--primary-600); font-size: 18px; position: relative;">
+              🤖
+              <span style="position: absolute; bottom: 1px; right: 1px; width: 9px; height: 9px; border-radius: 50%; background: #22c55e; border: 2px solid #fff;"></span>
+            </div>
+            <div>
+              <h4 style="font-size: 14px; font-weight: 700; color: var(--text-primary-light); margin: 0;" data-i18n="chatTitle">Kisan AI Assistant</h4>
+              <span style="font-size: 10px; color: var(--text-secondary-light);" data-i18n="poweredBy">Powered by Gemini</span>
+            </div>
+          </div>
+          <div style="display: flex; gap: 8px;">
+            <button onclick="openHistoryModal()" title="History" style="background: none; border: none; font-size: 16px; color: var(--text-secondary-light); cursor: pointer; padding: 6px;"><i class="fa-solid fa-clock-rotate-left"></i></button>
+            <button onclick="openApiKeyModal()" title="API Settings" style="background: none; border: none; font-size: 16px; color: var(--text-secondary-light); cursor: pointer; padding: 6px;"><i class="fa-solid fa-key"></i></button>
+          </div>
+        </div>
+
+        <div class="chat-container" style="padding: 12px; display: flex; flex-direction: column; justify-content: space-between; height: calc(100% - 60px);">
+          <div id="chat-history" class="chat-history" style="flex: 1; overflow-y: auto; padding-right: 4px; display: flex; flex-direction: column; gap: 14px; margin-bottom: 12px;">
+            <!-- Populated dynamically via JS -->
+          </div>
+
+          <div class="chat-quick-prompts" id="chat-prompts-container">
+            <!-- Populated dynamically via JS -->
+          </div>
+
+          <div class="chat-input-bar" style="display: flex; gap: 8px; background: var(--surface-light); border: 1px solid var(--border-light); border-radius: 24px; padding: 6px 12px; align-items: center; box-shadow: var(--shadow-sm);">
+            <textarea id="chat-input" rows="1" maxlength="500" placeholder="Type your farming question here..." data-i18n="chatPlaceholder" style="flex: 1; border: none; outline: none; background: transparent; color: var(--text-primary-light); font-size: 13px; resize: none; max-height: 80px; padding: 4px 0; font-family: inherit; line-height: 1.4;" oninput="this.style.height = ''; this.style.height = this.scrollHeight + 'px'; document.getElementById('char-limit-indicator').innerText = this.value.length + '/500';"></textarea>
+            <div style="font-size: 9px; color: var(--text-secondary-light); margin-right: 4px; white-space: nowrap;" id="char-limit-indicator">0/500</div>
+            <button id="mic-btn" class="mic-btn" title="Voice Input" onclick="toggleMic()" style="background: none; border: none; font-size: 15px; color: var(--text-secondary-light); cursor: pointer; display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%;">
+              <i class="fa-solid fa-microphone"></i>
+            </button>
+            <button id="send-chat-btn" class="send-btn" onclick="sendChatMessage()" style="width: 32px; height: 32px; border-radius: 50%; background: var(--primary-gradient); color: #FFFFFF; border: none; display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 13px; flex-shrink: 0;">
+              <i class="fa-solid fa-paper-plane"></i>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= 4. WEATHER & ADVISORY TAB ================= -->
+      <section id="tab-weather" class="tab-page">
+        <div class="section-header" style="display:flex; justify-content:space-between; align-items:center;">
+          <h3 data-i18n="weatherTitle">Weather Dashboard</h3>
+          <button id="weather-manual-refresh-btn" onclick="triggerManualWeatherRefresh()" style="background:var(--primary-50); color:var(--primary-600); border:none; width:34px; height:34px; border-radius:50%; display:flex; align-items:center; justify-content:center; cursor:pointer; font-size:14px; transition:transform 0.2s ease;">
+            <i class="fa-solid fa-arrows-rotate"></i>
+          </button>
+        </div>
+
+        <!-- Live Alert Banner (hidden by default) -->
+        <div id="weather-alerts-container" style="display:none; margin-bottom:12px;"></div>
+
+        <!-- Premium Top Hero Weather Card -->
+        <div id="weather-hero-card" class="weather-bg-sunny" style="position:relative; border-radius:16px; overflow:hidden; padding:20px; box-shadow:var(--shadow-md); margin-bottom:16px; transition:all 0.3s ease;">
+          <!-- Animation Layers -->
+          <div class="cloud-animation-layer" id="hero-cloud-layer"></div>
+          <div class="rain-animation-layer" id="hero-rain-layer"></div>
+          <div class="particle-layer" id="hero-particle-layer"></div>
+
+          <!-- Weather Content -->
+          <div style="position:relative; z-index:2; display:flex; flex-direction:column; gap:4px;">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start;">
+              <div>
+                <div style="font-size:11px; opacity:0.8; font-weight:600;" data-i18n="currentFarmLoc">Current Farm Location</div>
+                <h2 id="weather-tab-location" style="font-size:22px; font-weight:800; text-shadow:0 1px 2px rgba(0,0,0,0.15);">Karnal, Haryana</h2>
+              </div>
+              <button onclick="openLocationModal()" style="background:rgba(255,255,255,0.22); color:#fff; border:1px solid rgba(255,255,255,0.35); padding:6px 14px; border-radius:18px; font-size:11px; cursor:pointer; font-weight:600; backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px);">
+                <i class="fa-solid fa-location-dot"></i> <span data-i18n="changeLocBtn">Change Location</span>
+              </button>
+            </div>
+
+            <div style="display:flex; align-items:center; gap:16px; margin:16px 0 8px 0;">
+              <span id="weather-tab-icon" style="font-size:62px; filter:drop-shadow(0 2px 4px rgba(0,0,0,0.15)); line-height:1;">☀️</span>
+              <div>
+                <div id="weather-tab-temp" style="font-size:48px; font-weight:850; line-height:1; text-shadow:0 2px 4px rgba(0,0,0,0.15);">28°C</div>
+                <div id="weather-tab-condition" style="font-size:14px; font-weight:700; opacity:0.95; margin-top:2px;">Clear & Sunny</div>
+              </div>
+            </div>
+
+            <p id="weather-tab-detail" style="font-size:13px; opacity:0.9; margin-bottom:12px; line-height:1.4;">Feels Like 30°C • Humidity 42%</p>
+
+            <!-- Inline Last Updated Label -->
+            <div style="font-size:10px; opacity:0.75; display:flex; align-items:center; gap:4px; margin-bottom:8px;">
+              <i class="fa-regular fa-clock"></i>
+              <span>Last updated: <span id="weather-last-updated-time">Just now</span></span>
+            </div>
+
+            <hr style="border:none; border-top:1px solid rgba(255,255,255,0.18); margin:8px 0;">
+
+            <!-- Grid details -->
+            <div class="weather-metrics-grid">
+              <div class="weather-metric-card">
+                <span class="weather-metric-label"><i class="fa-solid fa-wind"></i> Wind</span>
+                <span class="weather-metric-value" id="hero-val-wind">8 km/h</span>
+              </div>
+              <div class="weather-metric-card">
+                <span class="weather-metric-label"><i class="fa-solid fa-droplet"></i> Humidity</span>
+                <span class="weather-metric-value" id="hero-val-humidity">42%</span>
+              </div>
+              <div class="weather-metric-card">
+                <span class="weather-metric-label"><i class="fa-solid fa-sun"></i> UV Index</span>
+                <span class="weather-metric-value" id="hero-val-uv">5.2 (Mod)</span>
+              </div>
+              <div class="weather-metric-card">
+                <span class="weather-metric-label"><i class="fa-solid fa-shield-virus"></i> AQI</span>
+                <span class="weather-metric-value" id="hero-val-aqi">45 (Good)</span>
+              </div>
+              <div class="weather-metric-card">
+                <span class="weather-metric-label"><i class="fa-solid fa-compress"></i> Pressure</span>
+                <span class="weather-metric-value" id="hero-val-pressure">1012 hPa</span>
+              </div>
+              <div class="weather-metric-card">
+                <span class="weather-metric-label"><i class="fa-solid fa-eye"></i> Visibility</span>
+                <span class="weather-metric-value" id="hero-val-visibility">10 km</span>
+              </div>
+              <div class="weather-metric-card">
+                <span class="weather-metric-label"><i class="fa-solid fa-temperature-half"></i> Dew Point</span>
+                <span class="weather-metric-value" id="hero-val-dewpoint">14°C</span>
+              </div>
+              <div class="weather-metric-card">
+                <span class="weather-metric-label"><i class="fa-solid fa-moon"></i> Moon Phase</span>
+                <span class="weather-metric-value" id="hero-val-moon">New Moon</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 24-Hour Hourly Slider -->
+        <div class="section-header" style="margin-top:20px;">
+          <h3 data-i18n="hourlyForecast">24-Hour Forecast</h3>
+        </div>
+        <div style="display:flex; gap:10px; overflow-x:auto; padding:6px 2px 14px 2px; scrollbar-width:none; -webkit-overflow-scrolling:touch; margin-bottom:16px;" id="weather-hourly-slider-container">
+          <!-- Populated dynamically via JS -->
+        </div>
+
+        <!-- Farming Intelligence Advisory -->
+        <div class="section-header">
+          <h3 data-i18n="farmingIntelligence">Farming Insights</h3>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:10px; margin-bottom:20px;" id="weather-farming-insights-container">
+          <!-- Populated dynamically via JS -->
+        </div>
+
+        <!-- 7-Day Expandable Forecast Cards -->
+        <div class="section-header">
+          <h3 data-i18n="forecast7Day">7-Day Forecast</h3>
+        </div>
+        <div class="daily-forecast-container" id="forecast-container" style="margin-bottom:20px;">
+          <!-- Populated dynamically via JS -->
+        </div>
+      </section>
+
+      <!-- ================= 5. MANDI PRICES TAB ================= -->
+      <section id="tab-mandi" class="tab-page">
+        <!-- Header with title + refresh button -->
+        <div class="section-header" style="display:flex; justify-content:space-between; align-items:center;">
+          <h3 data-i18n="mandiPageTitle">APMC Mandi Market Prices</h3>
+          <button id="mandi-refresh-btn" onclick="fetchAndRenderMandi()" style="background:none; border:none; font-size:18px; color:var(--primary-600); cursor:pointer; padding:6px;">
+            <i class="fa-solid fa-arrows-rotate"></i>
+          </button>
+        </div>
+
+        <!-- Location indicator -->
+        <div id="mandi-location-indicator" style="display:flex; align-items:center; gap:6px; padding:8px 14px; background:var(--surface-variant-light); border-radius:12px; margin-bottom:10px; font-size:13px; color:var(--text-secondary-light);">
+          <i class="fa-solid fa-location-dot" style="color:var(--primary-600);"></i>
+          <span data-i18n="pricesNear">Prices near</span>
+          <strong id="mandi-location-name" style="color:var(--text-primary-light);"></strong>
+        </div>
+
+        <!-- Status bar -->
+        <div id="mandi-status-bar" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; font-size:11px; color:var(--text-secondary-light);">
+          <span id="mandi-last-updated"></span>
+          <span id="mandi-offline-badge" style="display:none; background:#f97316; color:#fff; padding:2px 10px; border-radius:20px; font-size:10px; font-weight:700;">Offline • Cached Data</span>
+        </div>
+
+        <!-- Search bar -->
+        <div class="mandi-search-wrapper" style="position:relative; margin-bottom:12px;">
+          <i class="fa-solid fa-magnifying-glass" style="position:absolute; left:12px; top:50%; transform:translateY(-50%); color:var(--text-secondary-light); font-size:13px;"></i>
+          <input id="mandi-search-input" type="text" placeholder="Search crops..." data-i18n="mandiSearchPlaceholder" oninput="filterMandiData()" style="width:100%; padding:10px 12px 10px 36px; border:1.5px solid var(--border-light); border-radius:12px; font-size:14px; background:var(--surface-light); color:var(--text-primary-light); outline:none; box-sizing:border-box;">
+        </div>
+
+        <!-- Sort/filter chips -->
+        <div id="mandi-filter-chips" style="display:flex; gap:8px; overflow-x:auto; padding-bottom:10px; margin-bottom:10px;">
+          <button class="mandi-chip active" onclick="setMandiSort('default', this)" data-i18n="chipMandiAll">All</button>
+          <button class="mandi-chip" onclick="setMandiSort('price-high', this)" data-i18n="chipMandiHighest">Highest ₹</button>
+          <button class="mandi-chip" onclick="setMandiSort('price-low', this)" data-i18n="chipMandiLowest">Lowest ₹</button>
+          <button class="mandi-chip" onclick="setMandiSort('up', this)" data-i18n="chipMandiPriceUp">Price ▲</button>
+          <button class="mandi-chip" onclick="setMandiSort('down', this)" data-i18n="chipMandiPriceDown">Price ▼</button>
+        </div>
+
+        <!-- Grid (skeleton / data / error) -->
+        <div id="mandi-grid" style="display:flex; flex-direction:column; gap:10px;">
+          <!-- Dynamically populated -->
+        </div>
+      </section>
+
+      <!-- ================= 6. CROP CALENDAR TAB ================= -->
+      <section id="tab-calendar" class="tab-page">
+        <div class="section-header">
+          <h3 data-i18n="calendarPageTitle">Smart Farming Calendar</h3>
+          <a href="#" onclick="openAddScheduleModal()" data-i18n="addScheduleBtn">+ Add Schedule</a>
+        </div>
+
+        <div class="card-box" style="text-align:center; padding:16px;">
+          <h4 style="font-size:16px; font-weight:800;" data-i18n="calendarMonth">July 2026</h4>
+          <p style="font-size:12px; color:var(--text-secondary-light);" data-i18n="calendarSeason">Kharif Season Irrigation & Fertilizer Schedule</p>
+        </div>
+
+        <div class="card-box">
+          <h4 style="font-size:14px; font-weight:700; margin-bottom:10px;" data-i18n="upcomingEvents">Upcoming Schedule</h4>
+          <div id="calendar-events-container" style="display:flex; flex-direction:column; gap:12px;">
+            <!-- Rendered dynamically -->
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= 6. PROJECT PROGRESS TAB ================= -->
+      <section id="tab-progress" class="tab-page">
+        <div class="section-header" style="display:flex; justify-content:space-between; align-items:center;">
+          <h3 data-i18n="progressTitle">Project Progress Board</h3>
+          <button class="btn-primary" onclick="openAddTaskModal()" style="width:auto; padding:6px 14px; font-size:12px; height:auto;">
+            <i class="fa-solid fa-plus" style="margin-right:4px;"></i> <span data-i18n="newTaskBtn">New Task</span>
+          </button>
+        </div>
+
+        <!-- Filter and Search Row -->
+        <div class="progress-filters">
+          <div class="filter-input-group" style="flex: 2;">
+            <label data-i18n="searchLabel">Search Tasks</label>
+            <input type="text" id="progress-search" class="form-input" placeholder="Search by title..." oninput="handleProgressFilterChange()">
+          </div>
+          <div class="filter-input-group">
+            <label data-i18n="filterPriorityLabel">Priority</label>
+            <select id="progress-filter-priority" class="form-input" onchange="handleProgressFilterChange()">
+              <option value="all" data-i18n="filterAll">All Priority</option>
+              <option value="critical" data-i18n="priorityCritical">Critical</option>
+              <option value="high" data-i18n="priorityHigh">High</option>
+              <option value="medium" data-i18n="priorityMedium">Medium</option>
+              <option value="low" data-i18n="priorityLow">Low</option>
+            </select>
+          </div>
+          <div class="filter-input-group">
+            <label data-i18n="sortLabel">Sort By</label>
+            <select id="progress-sort" class="form-input" onchange="handleProgressFilterChange()">
+              <option value="due_date" data-i18n="sortDueDate">Due Date</option>
+              <option value="priority" data-i18n="sortPriority">Priority</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Mobile-only Progress Columns Tab Switcher -->
+        <div class="progress-mobile-tabs" id="progress-mobile-tabs">
+          <button class="mobile-tab-btn active" id="mobile-tab-btn-upcoming" onclick="switchMobileProgressTab('upcoming')">
+            <span data-i18n="upcomingWorkTitle">Upcoming</span> <span class="mobile-tab-count" id="mobile-count-upcoming">0</span>
+          </button>
+          <button class="mobile-tab-btn" id="mobile-tab-btn-pending" onclick="switchMobileProgressTab('pending')">
+            <span data-i18n="pendingWorkTitle">Pending</span> <span class="mobile-tab-count" id="mobile-count-pending">0</span>
+          </button>
+          <button class="mobile-tab-btn" id="mobile-tab-btn-done" onclick="switchMobileProgressTab('done')">
+            <span data-i18n="workDoneTitle">Done</span> <span class="mobile-tab-count" id="mobile-count-done">0</span>
+          </button>
+        </div>
+
+        <!-- Progress Kanban Board Columns -->
+        <div class="progress-board-container">
+          <!-- Skeleton Loading Screen (Visible during simulation) -->
+          <div id="progress-skeleton-loader" class="board-columns active-upcoming" style="display:none;">
+            <div class="board-column">
+              <div class="column-header"><div class="skeleton-line" style="width:40%;"></div></div>
+              <div class="skeleton-card"><div class="skeleton-line" style="width:60%;"></div><div class="skeleton-line" style="width:85%; height:20px;"></div></div>
+              <div class="skeleton-card"><div class="skeleton-line" style="width:45%;"></div><div class="skeleton-line" style="width:70%; height:20px;"></div></div>
+            </div>
+            <div class="board-column">
+              <div class="column-header"><div class="skeleton-line" style="width:40%;"></div></div>
+              <div class="skeleton-card"><div class="skeleton-line" style="width:50%;"></div><div class="skeleton-line" style="width:80%; height:20px;"></div></div>
+            </div>
+            <div class="board-column">
+              <div class="column-header"><div class="skeleton-line" style="width:40%;"></div></div>
+              <div class="skeleton-card"><div class="skeleton-line" style="width:55%;"></div><div class="skeleton-line" style="width:90%; height:20px;"></div></div>
+            </div>
+          </div>
+
+          <!-- Main Kanban Board -->
+          <div id="progress-kanban-board" class="board-columns active-upcoming">
+            
+            <!-- Column 1: Upcoming Work -->
+            <div class="board-column" id="column-upcoming" ondragover="allowDrop(event)" ondragenter="dragEnter(event)" ondragleave="dragLeave(event)" ondrop="handleDrop(event, 'planned')">
+              <div class="column-header">
+                <div class="column-title-wrapper">
+                  <span style="font-size:15px;">🚀</span>
+                  <h4 class="column-title" data-i18n="upcomingWorkTitle">Upcoming Work</h4>
+                </div>
+                <span class="column-counter" id="counter-upcoming">0</span>
+              </div>
+              <div class="column-tasks-list" id="tasks-list-upcoming">
+                <!-- Dynamically populated -->
+              </div>
+            </div>
+
+            <!-- Column 2: Pending Work -->
+            <div class="board-column" id="column-pending" ondragover="allowDrop(event)" ondragenter="dragEnter(event)" ondragleave="dragLeave(event)" ondrop="handleDrop(event, 'pending')">
+              <div class="column-header">
+                <div class="column-title-wrapper">
+                  <span style="font-size:15px;">🟡</span>
+                  <h4 class="column-title" data-i18n="pendingWorkTitle">Pending Work</h4>
+                </div>
+                <span class="column-counter" id="counter-pending">0</span>
+              </div>
+              <div class="column-tasks-list" id="tasks-list-pending">
+                <!-- Dynamically populated -->
+              </div>
+            </div>
+
+            <!-- Column 3: Work Done -->
+            <div class="board-column" id="column-done" ondragover="allowDrop(event)" ondragenter="dragEnter(event)" ondragleave="dragLeave(event)" ondrop="handleDrop(event, 'completed')">
+              <div class="column-header">
+                <div class="column-title-wrapper">
+                  <span style="font-size:15px;">✅</span>
+                  <h4 class="column-title" data-i18n="workDoneTitle">Work Done</h4>
+                </div>
+                <span class="column-counter" id="counter-done">0</span>
+              </div>
+              <div class="column-tasks-list" id="tasks-list-done">
+                <!-- Dynamically populated -->
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= 7. FARMER PROFILE TAB ================= -->
+      <section id="tab-profile" class="tab-page">
+        <div class="section-header">
+          <h3 data-i18n="profileTitle">Farmer Profile & Settings</h3>
+        </div>
+
+        <div class="card-box" style="text-align:center; padding:20px;">
+          <div style="width:64px; height:64px; background:var(--primary-gradient); color:#fff; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:28px; margin:0 auto 10px auto;">
+            👨‍🌾
+          </div>
+          <div style="display:flex; align-items:center; justify-content:center; gap:8px;">
+            <h3 id="farmer-name-display" style="font-size:18px; font-weight:800;">Ramesh Kumar</h3>
+            <button id="edit-unified-profile-btn" class="icon-btn" style="width:30px; height:30px; font-size:13px;" title="Edit Profile" onclick="toggleUnifiedProfileEdit()">
+              <i class="fa-solid fa-pen"></i>
+            </button>
+          </div>
+          <p style="font-size:12px; color:var(--text-secondary-light); margin-top:4px;">
+            <span id="profile-location-display">Karnal, Haryana</span> • 
+            <span id="profile-farm-size-display" style="font-weight:700;">5.5 Acres</span>
+          </p>
+
+          <!-- Single Unified Edit Form for Name and Land Area -->
+          <div id="unified-profile-form" style="display:none; margin-top:12px; background:var(--surface-variant-light); padding:14px; border-radius:var(--radius-md); border:1px solid var(--border-light); text-align:left;">
+            <div style="display:flex; flex-direction:column; gap:10px;">
+              <div>
+                <label style="font-size:11px; font-weight:700; color:var(--text-secondary-light);" data-i18n="farmerNameLabel">Farmer Name</label>
+                <input type="text" id="unified-name-input" class="form-input" style="background:#fff; margin-top:2px;" value="Ramesh Kumar">
+              </div>
+              <div>
+                <label style="font-size:11px; font-weight:700; color:var(--text-secondary-light);" data-i18n="landSizeLabel">Land Area / Farm Size</label>
+                <input type="text" id="unified-size-input" class="form-input" style="background:#fff; margin-top:2px;" value="5.5 Acres">
+              </div>
+              <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:4px;">
+                <button onclick="cancelUnifiedProfileEdit()" class="btn-secondary" style="padding:6px 12px; font-size:12px;" data-i18n="cancel">Cancel</button>
+                <button onclick="saveUnifiedProfile()" class="btn-primary" style="padding:6px 16px; font-size:12px; width:auto;" data-i18n="save">Save Profile</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card-box">
+          <h4 style="font-size:14px; font-weight:700; margin-bottom:12px;" data-i18n="appSettings">App Settings</h4>
+          
+          <!-- Location Row -->
+          <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 0; border-bottom:1px solid var(--border-light); cursor:pointer;" onclick="openLocationModal()">
+            <span><i class="fa-solid fa-location-dot"></i> <span data-i18n="farmLocationSetting">Farm Location</span></span>
+            <span style="font-size:12px; color:var(--primary-500); font-weight:700;"><span id="profile-loc-setting">Karnal, Haryana</span> <i class="fa-solid fa-chevron-right" style="font-size:10px;"></i></span>
+          </div>
+
+          <!-- Farm Size / Land Area Row -->
+          <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 0; border-bottom:1px solid var(--border-light); cursor:pointer;" onclick="toggleEditFarmSize()">
+            <span><i class="fa-solid fa-ruler-combined"></i> <span data-i18n="farmSizeSetting">Land Area / Farm Size</span></span>
+            <span style="font-size:12px; color:var(--primary-500); font-weight:700;"><span id="profile-farm-size-setting">5.5 Acres</span> <i class="fa-solid fa-chevron-right" style="font-size:10px;"></i></span>
+          </div>
+
+          <!-- Language Selector Row -->
+          <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 0; border-bottom:1px solid var(--border-light);">
+            <span><i class="fa-solid fa-globe"></i> <span data-i18n="languageSetting">App Language</span></span>
+            <div style="display:flex; gap:6px;">
+              <button class="lang-btn-chip" id="lang-chip-en" onclick="setLanguage('en')">🇬🇧 English</button>
+              <button class="lang-btn-chip" id="lang-chip-hi" onclick="setLanguage('hi')">🇮🇳 हिन्दी</button>
+            </div>
+          </div>
+
+          <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 0; border-bottom:1px solid var(--border-light);">
+            <span><i class="fa-solid fa-wifi"></i> <span data-i18n="offlineMode">Offline Storage Mode</span></span>
+            <span style="font-size:12px; color:var(--primary-500); font-weight:700;" data-i18n="offlineStatus">Active (50 Scans Saved)</span>
+          </div>
+
+          <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 0; border-bottom:1px solid var(--border-light);">
+            <span><i class="fa-solid fa-bell"></i> <span data-i18n="weatherAlerts">Weather Alerts</span></span>
+            <span style="font-size:12px; color:var(--primary-500); font-weight:700;" data-i18n="alertStatus">Active</span>
+          </div>
+
+          <!-- Text Size Selector Row -->
+          <div style="display:flex; flex-direction:column; padding:12px 0; border-bottom:1px solid var(--border-light);">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+              <span><i class="fa-solid fa-font"></i> <strong data-i18n="textSizeSetting">Text Size</strong></span>
+              <span id="current-text-size-label" style="font-size:12px; color:var(--primary-500); font-weight:700;">Default</span>
+            </div>
+            <p style="font-size:11px; color:var(--text-secondary-light); margin-bottom:10px;" data-i18n="textSizeDesc">
+              Adjust the text size throughout the application for better readability.
+            </p>
+            <div class="text-size-btn-group">
+              <button class="text-size-btn" id="text-size-small" onclick="setTextSize('small')" data-i18n="textSizeSmall">Small</button>
+              <button class="text-size-btn" id="text-size-default" onclick="setTextSize('default')" data-i18n="textSizeDefault">Default</button>
+              <button class="text-size-btn" id="text-size-large" onclick="setTextSize('large')" data-i18n="textSizeLarge">Large</button>
+              <button class="text-size-btn" id="text-size-xlarge" onclick="setTextSize('xlarge')" data-i18n="textSizeXLarge">Extra Large</button>
+            </div>
+          </div>
+
+          <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 0;">
+            <span><i class="fa-solid fa-shield-halved"></i> <span data-i18n="appVersion">App Version</span></span>
+            <span style="font-size:12px; color:var(--text-secondary-light);">v1.0.0 (Web)</span>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Bottom Navigation Bar -->
+    <nav class="bottom-nav">
+      <button class="nav-item active" data-tab="home">
+        <i class="fa-solid fa-house"></i>
+        <span data-i18n="navHome">Home</span>
+      </button>
+
+      <button class="nav-item" data-tab="scan">
+        <i class="fa-solid fa-camera"></i>
+        <span data-i18n="navScan">Scan</span>
+      </button>
+
+      <button class="nav-item" data-tab="chat">
+        <i class="fa-solid fa-robot"></i>
+        <span data-i18n="navChat">Kisan AI</span>
+      </button>
+
+      <button class="nav-item" data-tab="weather">
+        <i class="fa-solid fa-cloud-sun"></i>
+        <span data-i18n="navWeather">Weather</span>
+      </button>
+
+      <button class="nav-item" data-tab="progress">
+        <i class="fa-solid fa-bars-progress"></i>
+        <span data-i18n="navProgress">Progress</span>
+      </button>
+
+      <button class="nav-item" data-tab="profile">
+        <i class="fa-solid fa-user"></i>
+        <span data-i18n="navProfile">Profile</span>
+      </button>
+    </nav>
+
+  </div>
+
+  <!-- JavaScript App Logic -->
+  <script src="app.js"></script>
+</body>
+</html>

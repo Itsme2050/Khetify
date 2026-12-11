@@ -1,0 +1,7 @@
+.DS_Store
+.freebuff/
+.vercel/
+node_modules/
+*.bak
+.env
+.env.local

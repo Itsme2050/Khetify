@@ -1,0 +1,8 @@
+.DS_Store
+.freebuff
+lib/
+assets/
+*.bat
+pubspec*.yaml
+l10n.yaml
+analysis_options.yaml
