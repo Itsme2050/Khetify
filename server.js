@@ -33,11 +33,13 @@ const MIME_TYPES = {
   '.ttf': 'font/ttf'
 };
 
-const server = http.createServer((req, res) => {
+function handleRequest(req, res) {
   console.log(`[${new Date().toLocaleTimeString()}] ${req.method} ${req.url}`);
 
+  const cleanUrl = (req.url || '/').split('?')[0];
+
   // Handle AI Chat API Proxy (UnoRouter & Gemini)
-  if (req.url === '/api/chat' && req.method === 'POST') {
+  if (cleanUrl === '/api/chat' && req.method === 'POST') {
     let body = '';
     req.on('data', chunk => { body += chunk; });
     req.on('end', () => {
@@ -185,7 +187,7 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  let filePath = path.join(WEB_DIR, req.url === '/' ? 'index.html' : req.url);
+  let filePath = path.join(WEB_DIR, cleanUrl === '/' ? 'index.html' : cleanUrl);
 
   // Prevent directory traversal
   if (!filePath.startsWith(WEB_DIR)) {
@@ -213,21 +215,27 @@ const server = http.createServer((req, res) => {
       res.end(data);
     });
   });
-});
+}
 
-server.listen(PORT, () => {
-  const url = `http://localhost:${PORT}`;
-  console.log('\n==================================================');
-  console.log(`🌾  KHETIFY Smart Farming Web App is running!`);
-  console.log(`🚀  URL: ${url}`);
-  console.log('==================================================\n');
+const server = http.createServer(handleRequest);
 
-  // Open browser automatically on Windows
-  if (process.platform === 'win32') {
-    exec(`start ${url}`);
-  } else if (process.platform === 'darwin') {
-    exec(`open ${url}`);
-  } else {
-    exec(`xdg-open ${url}`);
-  }
-});
+if (require.main === module && !process.env.VERCEL) {
+  server.listen(PORT, () => {
+    const url = `http://localhost:${PORT}`;
+    console.log('\n==================================================');
+    console.log(`🌾  KHETIFY Smart Farming Web App is running!`);
+    console.log(`🚀  URL: ${url}`);
+    console.log('==================================================\n');
+
+    // Open browser automatically on Windows
+    if (process.platform === 'win32') {
+      exec(`start ${url}`);
+    } else if (process.platform === 'darwin') {
+      exec(`open ${url}`);
+    } else {
+      exec(`xdg-open ${url}`);
+    }
+  });
+}
+
+module.exports = handleRequest;
