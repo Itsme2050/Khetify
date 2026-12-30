@@ -14,7 +14,6 @@
 - [Problem Statement](#-problem-statement)
 - [Our Solution](#-our-solution)
 - [Key Features & Implementation Status](#-key-features--implementation-status)
-- [Screenshots Gallery](#-screenshots-gallery)
 - [System Architecture](#-system-architecture)
 - [Technology Stack](#-technology-stack)
 - [Project Folder Structure](#-project-folder-structure)
@@ -82,23 +81,6 @@ This table reflects the **actual verified state** of each feature in the codebas
 | **English & Hindi Localization** | ✅ **Implemented** | ⚠️ **Partial (en/hi only)** | **Web:** Complete `en`/`hi` dictionary (176+ keys), Devanagari-to-English location transliteration, and Hindi crop/mandi mapping.<br>**Flutter:** `app_en.arb` and `app_hi.arb` exist; `l10n.yaml` lists `ta`, `te`, `kn`, `ml`, but their `.arb` files do not exist. |
 | **Voice Input & Text-to-Speech** | ✅ **Implemented** | ❌ **UI State Only** | **Web:** Uses browser `SpeechRecognition` (`hi-IN`/`en-US`) and `window.speechSynthesis`.<br>**Flutter:** `speech_to_text` is in `pubspec.yaml`, but `chat_screen.dart` only toggles UI flags without calling the plugin; no TTS package is configured. |
 | **Offline Storage & Sync** | ⚠️ **Local Cache Only** | ⚠️ **Local + No-Op Sync** | **Web:** Persists state and Mandi cache in `localStorage`.<br>**Flutter:** Uses Hive on native (`storage_hive.dart`) and `localStorage` on Flutter Web (`storage_web.dart`). `SyncManager` queues operations, but `_executeOperation()` is a no-op stub. |
-
----
-
-## 📸 Screenshots Gallery
-
-> **Note:** No screenshot image files are currently stored in the repository. Once you capture screenshots from [https://khetify-five.vercel.app/](https://khetify-five.vercel.app/), place them in `docs/screenshots/` and link them below.
-
-### Recommended Screenshots to Capture
-
-| Screenshot | Recommended Filename | What to Capture |
-| :--- | :--- | :--- |
-| **Home Dashboard (EN/HI)** | `docs/screenshots/home-dashboard.png` | Weather banner, Mandi ticker, active crops, and daily tasks |
-| **Kisan AI Assistant** | `docs/screenshots/kisan-ai-chat.png` | Live bilingual conversation with quick prompts and voice button |
-| **AI Crop Health Scanner** | `docs/screenshots/crop-scanner.png` | Uploaded leaf image preview with disease diagnosis & treatment card |
-| **APMC Mandi Prices** | `docs/screenshots/mandi-prices.png` | Live market prices in Hindi or English with search & sort chips |
-| **Weather & Map Modal** | `docs/screenshots/weather-map.png` | 24-hour/7-day forecast and the Leaflet farm location picker |
-| **Task Progress Board** | `docs/screenshots/progress-board.png` | Kanban board (`Upcoming`, `Pending`, `Done`) and schedule view |
 
 ---
 
